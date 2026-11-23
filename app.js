@@ -741,11 +741,28 @@
     setText("vRate",fmtMoney(state.settings.electricityRate));
   }
 
+  function historyRowClass(index){ return index >= 5 ? ' class="history-extra"' : ''; }
+  function updateHistoryToggle(id,count){
+    const btn=$(id+"Toggle");
+    if(!btn)return;
+    btn.hidden=count<=5;
+    btn.textContent=`Show all ${count} entries`;
+    const body=$(id);
+    if(body)body.classList.remove("history-expanded");
+  }
+  function toggleHistory(id){
+    const body=$(id),btn=$(id+"Toggle");
+    if(!body||!btn)return;
+    const expanded=body.classList.toggle("history-expanded");
+    const count=body.querySelectorAll("tr").length;
+    btn.textContent=expanded?"Show fewer entries":`Show all ${count} entries`;
+  }
+
   function renderFuelHistory(){
     const el=$("fuelHistory"); if(!el)return;
     const rows=state.fuel.slice().sort((a,b)=>dateMs(b.date)-dateMs(a.date)||b.odometer-a.odometer);
-    el.innerHTML=rows.length ? rows.map(r=>`
-      <tr>
+    el.innerHTML=rows.length ? rows.map((r,i)=>`
+      <tr${historyRowClass(i)}>
         <td>${fmtDate(r.date)}</td><td>${fmtNum(r.odometer,0)}</td>
         <td>${fmtMoney(r.pricePerLitre)}</td><td>${fmtMoney(r.spend)}</td>
         <td>${fmtNum(r.litres,1)}</td>
@@ -764,18 +781,20 @@
       const pos=asc.findIndex(x=>String(x.id)===String(r.id));
       const prev=pos>0 ? asc[pos-1] : null;
       const since=prev ? num(r.odometer)-num(prev.odometer) : null;
-      return `<tr><td>${fmtDate(r.date)}</td><td>${fmtNum(r.odometer,0)}</td><td>${since!==null&&since>=0?fmtNum(since,0)+" km":"—"}</td>
+      return `<tr${historyRowClass(idx)}><td>${fmtDate(r.date)}</td><td>${fmtNum(r.odometer,0)}</td><td>${since!==null&&since>=0?fmtNum(since,0)+" km":"—"}</td>
         <td><button class="row-delete" type="button" onclick="deleteHistory('mileage','${esc(r.id)}')" aria-label="Delete Audi mileage">×</button></td></tr>`;
     }).join("") : `<tr><td colspan="4" class="empty">No Audi odometer entries yet.</td></tr>`;
+    updateHistoryToggle("audiMileageHistory",rows.length);
   }
 
   function renderChargeHistory(){
     const el=$("chargeHistory"); if(!el)return;
     const rows=state.charging.slice().sort((a,b)=>dateMs(b.date)-dateMs(a.date));
-    el.innerHTML=rows.length ? rows.map(r=>`
-      <tr><td>${fmtDate(r.date)}</td><td>${fmtNum(r.kwh,1)}</td><td>${r.rate===null?"Default":fmtMoney(r.rate)}</td><td>${fmtMoney(chargeCost(r))}</td>
+    el.innerHTML=rows.length ? rows.map((r,i)=>`
+      <tr${historyRowClass(i)}><td>${fmtDate(r.date)}</td><td>${fmtNum(r.kwh,1)}</td><td>${r.rate===null?"Default":fmtMoney(r.rate)}</td><td>${fmtMoney(chargeCost(r))}</td>
       <td><button class="row-delete" type="button" onclick="deleteHistory('charging','${esc(r.id)}')" aria-label="Delete charging session">×</button></td></tr>`).join("")
       : `<tr><td colspan="5" class="empty">No VISTIQ charging logged yet.</td></tr>`;
+    updateHistoryToggle("chargeHistory",rows.length);
   }
 
   function renderMileageHistory(){
@@ -784,7 +803,7 @@
     el.innerHTML=rows.length ? rows.map((r,idx)=>{
       const prev=rows[idx+1];
       const since=prev ? r.odometer-prev.odometer : null;
-      return `<tr><td>${fmtDate(r.date)}</td><td>${fmtNum(r.odometer,0)}</td><td>${since!==null&&since>=0?fmtNum(since,0)+" km":"—"}</td>
+      return `<tr${historyRowClass(idx)}><td>${fmtDate(r.date)}</td><td>${fmtNum(r.odometer,0)}</td><td>${since!==null&&since>=0?fmtNum(since,0)+" km":"—"}</td>
         <td><button class="row-delete" type="button" onclick="deleteHistory('mileage','${esc(r.id)}')" aria-label="Delete mileage">×</button></td></tr>`;
     }).join("") : `<tr><td colspan="4" class="empty">No VISTIQ mileage logged yet.</td></tr>`;
   }
@@ -792,10 +811,11 @@
   function renderMaintHistory(vehicle, elementId){
     const el=$(elementId); if(!el)return;
     const rows=state.maintenance.filter(r=>r.vehicle===vehicle).slice().sort((a,b)=>dateMs(b.date)-dateMs(a.date));
-    el.innerHTML=rows.length ? rows.map(r=>`
-      <tr><td>${fmtDate(r.date)}</td><td>${esc(r.service)}</td><td>${r.odometer?fmtNum(r.odometer,0):"—"}</td><td>${fmtMoney(r.cost)}</td>
+    el.innerHTML=rows.length ? rows.map((r,i)=>`
+      <tr${historyRowClass(i)}><td>${fmtDate(r.date)}</td><td>${esc(r.service)}</td><td>${r.odometer?fmtNum(r.odometer,0):"—"}</td><td>${fmtMoney(r.cost)}</td>
       <td><button class="row-delete" type="button" onclick="deleteHistory('maintenance','${esc(r.id)}')" aria-label="Delete maintenance record">×</button></td></tr>`).join("")
       : `<tr><td colspan="5" class="empty">No ${vehicle==="audi"?"Audi":"VISTIQ"} maintenance logged yet.</td></tr>`;
+    updateHistoryToggle(elementId,rows.length);
   }
 
   function setText(id,value){const el=$(id);if(el)el.textContent=value;}
