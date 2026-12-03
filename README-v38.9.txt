@@ -1,12 +1,21 @@
-Garage v38.9 — collapsible history lists
+Garage v39.0 — chart update
 
-Long history tables now show the five most recent entries by default. A
-"Show all N entries" control expands the full history; "Show fewer entries"
-collapses it again. This is applied consistently to Audi fill-ups, Audi and
-VISTIQ odometer history, charging sessions, and maintenance records.
+Files included:
+- index.html
+- app.js
 
-All records remain stored and are still included in JSON export. No user data
-is removed or altered.
+What changed:
+- Added a monthly kilometres chart comparing the Audi and VISTIQ.
+- Added an average daily kilometres chart comparing the Audi and VISTIQ.
+- Improved monthly odometer allocation by spreading each reading interval across the calendar months it spans.
 
-Replace index.html and app.js at the repository root. Keep index.html named
-exactly index.html.
+Install:
+1. Back up your current repository files.
+2. Replace index.html and app.js at the repository root with these files.
+3. Keep the filenames exactly as shown.
+4. Commit/push the two files, then refresh the app.
+
+Your local Garage records are stored in browser localStorage. These code updates do not intentionally alter or delete those records.
+
+Note:
+Your supplied v38.9 README specifies replacing index.html and app.js only. No sw.js was supplied, and the supplied index.html does not register a service worker, so this package does not invent or include a third service-worker file.

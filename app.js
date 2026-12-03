@@ -1,4 +1,4 @@
-/* Garage v38.8
+/* Garage v39.1
    Data-first dashboard renderer.
    - Uses one normalized localStorage document.
    - Migrates common legacy shapes without discarding records.
@@ -470,10 +470,46 @@
   }
 
   function monthlyMileageMap(vehicle){
-    const out=Object.fromEntries(monthlyKeys().map(k=>[k,0]));
+    const keys=monthlyKeys(), out=Object.fromEntries(keys.map(k=>[k,0]));
     const rows=allMileage(vehicle);
-    for(let i=1;i<rows.length;i++){const d=num(rows[i].odometer)-num(rows[i-1].odometer); const k=rows[i].date.slice(0,7); if(d>0&&k in out)out[k]+=d;}
+    // Spread each odometer interval over the calendar months it actually spans.
+    for(let i=1;i<rows.length;i++){
+      const km=num(rows[i].odometer)-num(rows[i-1].odometer);
+      const start=dateMs(rows[i-1].date), end=dateMs(rows[i].date);
+      if(km<=0||!start||!end||end<=start) continue;
+      const totalDays=Math.max(1,Math.round((end-start)/86400000));
+      const cursor=new Date(start); cursor.setHours(12,0,0,0);
+      while(cursor.getTime()<end){
+        const key=`${cursor.getFullYear()}-${String(cursor.getMonth()+1).padStart(2,"0")}`;
+        const ms1=new Date(cursor.getFullYear(),cursor.getMonth(),1,12).getTime();
+        const ms2=new Date(cursor.getFullYear(),cursor.getMonth()+1,1,12).getTime();
+        const days=Math.max(0,Math.round((Math.min(end,ms2)-Math.max(start,ms1))/86400000));
+        if(key in out&&days>0) out[key]+=km*days/totalDays;
+        cursor.setMonth(cursor.getMonth()+1,1);
+      }
+    }
     return out;
+  }
+
+  function monthlyDailyMileageMap(vehicle){
+    const keys=monthlyKeys(), km=Object.fromEntries(keys.map(k=>[k,0])), days=Object.fromEntries(keys.map(k=>[k,0]));
+    const rows=allMileage(vehicle);
+    for(let i=1;i<rows.length;i++){
+      const distance=num(rows[i].odometer)-num(rows[i-1].odometer);
+      const start=dateMs(rows[i-1].date), end=dateMs(rows[i].date);
+      if(distance<=0||!start||!end||end<=start) continue;
+      const totalDays=Math.max(1,Math.round((end-start)/86400000));
+      const cursor=new Date(start); cursor.setHours(12,0,0,0);
+      while(cursor.getTime()<end){
+        const key=`${cursor.getFullYear()}-${String(cursor.getMonth()+1).padStart(2,"0")}`;
+        const m1=new Date(cursor.getFullYear(),cursor.getMonth(),1,12).getTime();
+        const m2=new Date(cursor.getFullYear(),cursor.getMonth()+1,1,12).getTime();
+        const covered=Math.max(0,Math.round((Math.min(end,m2)-Math.max(start,m1))/86400000));
+        if(key in km&&covered>0){km[key]+=distance*covered/totalDays;days[key]+=covered;}
+        cursor.setMonth(cursor.getMonth()+1,1);
+      }
+    }
+    return Object.fromEntries(keys.map(k=>[k,days[k]?km[k]/days[k]:null]));
   }
 
   function monthlySpendMap(){
@@ -835,7 +871,9 @@
     // Render each chart independently. A problem with one metric must never
     // prevent the remaining dashboard charts from rendering.
     const jobs = [
-      ["fuelChart", () => drawLineChart("fuelChart", efficiencyByMonth(), "L/100 km")]
+      ["fuelChart", () => drawLineChart("fuelChart", efficiencyByMonth(), "L/100 km")],
+      ["monthlyMileageChart", () => drawStackedMileageChart("monthlyMileageChart")],
+      ["monthlyDailyChart", () => drawMonthlyDailyChart("monthlyDailyChart")]
     ];
     jobs.forEach(([id, fn]) => {
       try { fn(); }
@@ -913,6 +951,24 @@
     rows.forEach((r,i)=>{if(i%Math.max(1,Math.ceil(rows.length/6))!==0&&i!==rows.length-1)return;const x=pad.l+i*(barW+gap)+barW/2;ctx.fillText(monthLabel(r.label),x,h-pad.b+9);});
     ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle=muted;ctx.fillText("● Audi",pad.l,8);ctx.fillStyle=accent;ctx.fillText("● VISTIQ",pad.l+52,8);
     attachChartTooltip(canvas,()=>points,p=>`${monthLabel(p.label)} · ${p.series}: ${fmtNum(p.value,0)} km`);
+  }
+
+  function drawMonthlyDailyChart(id){
+    const canvas=$(id); if(!canvas)return;
+    const c=chartBase(canvas),{ctx,w,h,muted,line,accent,pad}=c;
+    const keys=monthlyKeys(), audi=monthlyDailyMileageMap("audi"), vistiq=monthlyDailyMileageMap("vistiq");
+    const rows=keys.map(k=>({label:k,audi:audi[k],vistiq:vistiq[k]}));
+    const values=rows.flatMap(r=>[r.audi,r.vistiq]).filter(v=>v!==null&&Number.isFinite(Number(v)));
+    if(!values.length){ctx.fillStyle=muted;ctx.font="12px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("No mileage data yet",w/2,h/2);return;}
+    const yMax=Math.max(...values,1)*1.2, plotW=w-pad.l-pad.r, plotH=h-pad.t-pad.b;
+    ctx.font="10px system-ui";ctx.strokeStyle=line;ctx.fillStyle=muted;
+    for(let i=0;i<4;i++){const y=pad.t+plotH*i/3;ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();ctx.textAlign="right";ctx.textBaseline="middle";ctx.fillText(fmtNum(yMax*(1-i/3),1),pad.l-6,y);}
+    const points=(field,series)=>rows.map((r,i)=>r[field]===null?null:{x:pad.l+plotW*i/(rows.length-1),y:pad.t+(yMax-r[field])/yMax*plotH,value:r[field],label:r.label,series});
+    const a=points("audi","Audi"),v=points("vistiq","VISTIQ");
+    [[a,muted],[v,accent]].forEach(([arr,color])=>{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();let begun=false;arr.forEach(pt=>{if(!pt){begun=false;return;}if(!begun){ctx.moveTo(pt.x,pt.y);begun=true;}else ctx.lineTo(pt.x,pt.y);});ctx.stroke();arr.forEach(pt=>{if(pt){ctx.fillStyle=color;ctx.beginPath();ctx.arc(pt.x,pt.y,3,0,Math.PI*2);ctx.fill();}});});
+    ctx.fillStyle=muted;ctx.textAlign="center";ctx.textBaseline="top";rows.forEach((r,i)=>{if(i%Math.max(1,Math.ceil(rows.length/6))!==0&&i!==rows.length-1)return;ctx.fillText(monthLabel(r.label),pad.l+plotW*i/(rows.length-1),h-pad.b+9);});
+    ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle=muted;ctx.fillText("● Audi",pad.l,8);ctx.fillStyle=accent;ctx.fillText("● VISTIQ",pad.l+52,8);
+    attachChartTooltip(canvas,()=>a.concat(v).filter(Boolean),pt=>`${monthLabel(pt.label)} · ${pt.series}: ${fmtNum(pt.value,1)} km/day`);
   }
 
   function drawLineChart(id,data,unit,money=false){
