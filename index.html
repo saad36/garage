@@ -119,6 +119,21 @@ tbody.history-expanded .history-extra{display:table-row}
 .history-toggle{display:block;width:100%;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface2);color:var(--text);font:600 13px inherit;cursor:pointer}
 .history-toggle[hidden]{display:none}
 
+/* Smooth directional page transitions for swipe navigation */
+@keyframes garageEnterFromRight{
+  from{transform:translate3d(7%,0,0);opacity:.55}
+  to{transform:translate3d(0,0,0);opacity:1}
+}
+@keyframes garageEnterFromLeft{
+  from{transform:translate3d(-7%,0,0);opacity:.55}
+  to{transform:translate3d(0,0,0);opacity:1}
+}
+.screen-enter-from-right{animation:garageEnterFromRight .26s cubic-bezier(.22,.75,.25,1) both}
+.screen-enter-from-left{animation:garageEnterFromLeft .26s cubic-bezier(.22,.75,.25,1) both}
+@media(prefers-reduced-motion:reduce){
+  .screen-enter-from-right,.screen-enter-from-left{animation:none}
+}
+
 </style>
 </head>
 <body>
@@ -380,7 +395,7 @@ tbody.history-expanded .history-extra{display:table-row}
  <div class="note">Downloads a complete JSON backup of your Garage data, including vehicle settings, fuel, charging, mileage and maintenance records.</div>
 </div></div>
 
-<script src="./app.js?v=39.4" defer></script>
+<script src="./app.js?v=39.5" defer></script>
 
 <div id="toast" class="toast" role="status"></div></body>
 </html>

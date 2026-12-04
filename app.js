@@ -1112,8 +1112,22 @@
     canvas.addEventListener("pointermove",showTip);canvas.addEventListener("pointerleave",()=>tip.classList.remove("show"));canvas.addEventListener("pointerdown",showTip);
   }
 
-  function show(screen){
-    ["home","audi","vistiq"].forEach(k=>$(k)?.classList.toggle("active",k===screen));
+  function show(screen, swipeDirection=""){
+    const screens=["home","audi","vistiq"];
+    screens.forEach(k=>{
+      const el=$(k);
+      if(!el)return;
+      el.classList.toggle("active",k===screen);
+      el.classList.remove("screen-enter-from-left","screen-enter-from-right");
+    });
+    if(swipeDirection){
+      const entering=$(screen);
+      const cls=swipeDirection==="left"?"screen-enter-from-right":"screen-enter-from-left";
+      // Reflow restarts the CSS animation even when the same tab is revisited quickly.
+      void entering.offsetWidth;
+      entering.classList.add(cls);
+      entering.addEventListener("animationend",()=>entering.classList.remove(cls),{once:true});
+    }
     document.querySelectorAll(".nav button[data-nav]").forEach(b=>b.classList.toggle("active",b.dataset.nav===screen));
     window.scrollTo({top:0,behavior:"instant"});
     if(screen==="home") drawAllCharts();
@@ -1144,7 +1158,7 @@
       const active=screens.findIndex(k=>$(k)?.classList.contains("active"));
       if(active<0)return;
       const next=active+(dx<0?1:-1);
-      if(next>=0&&next<screens.length)show(screens[next]);
+      if(next>=0&&next<screens.length)show(screens[next],dx<0?"left":"right");
     },{passive:true});
     document.addEventListener("touchcancel",()=>{start=null;},{passive:true});
   })();
