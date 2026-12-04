@@ -1119,6 +1119,37 @@
     if(screen==="home") drawAllCharts();
   }
 
+  // Swipe between the three primary screens: Garage -> Audi -> VISTIQ.
+  // Ignore controls, chart canvases, and modal content so normal interaction remains intact.
+  (function enableScreenSwipes(){
+    const screens=["home","audi","vistiq"];
+    let start=null;
+    document.addEventListener("touchstart",event=>{
+      if(event.touches.length!==1)return;
+      const target=event.target;
+      if(target.closest("button,a,input,select,textarea,canvas,[role='button'],.modal")){start=null;return;}
+      const touch=event.touches[0];
+      start={x:touch.clientX,y:touch.clientY,time:Date.now()};
+    },{passive:true});
+    document.addEventListener("touchend",event=>{
+      if(!start||event.changedTouches.length!==1){start=null;return;}
+      const touch=event.changedTouches[0];
+      const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
+      const elapsed=Date.now()-start.time;
+      start=null;
+      if(Math.abs(dx)<75||Math.abs(dx)<Math.abs(dy)*1.35||elapsed>900)return;
+      if(start===null && document.querySelector(".modal.show"))return;
+      // Avoid stealing browser back/forward gestures at the extreme screen edges.
+      if((dx<0&&touch.clientX>window.innerWidth-24)||(dx>0&&touch.clientX<24))return;
+      const active=screens.findIndex(k=>$(k)?.classList.contains("active"));
+      if(active<0)return;
+      const next=active+(dx<0?1:-1);
+      if(next>=0&&next<screens.length)show(screens[next]);
+    },{passive:true});
+    document.addEventListener("touchcancel",()=>{start=null;},{passive:true});
+  })();
+
+
   function toast(message){
     const el=$("toast"); if(!el)return;
     el.textContent=message;el.classList.add("show");
