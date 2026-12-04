@@ -958,49 +958,48 @@
     const c=chartBase(canvas),{ctx,w,h,muted,line,accent,pad}=c;
     const keys=monthlyKeys(), audi=monthlyDailyMileageMap("audi"), vistiq=monthlyDailyMileageMap("vistiq");
     const rows=keys.map(k=>({label:k,audi:audi[k],vistiq:vistiq[k]}));
-    const totals=rows.map(r=>(Number(r.audi)||0)+(Number(r.vistiq)||0));
-    const max=Math.max(...totals,0);
-    if(!max){
+    const values=rows.flatMap(r=>[r.audi,r.vistiq]).filter(v=>v!==null&&Number.isFinite(Number(v)));
+    if(!values.length){
       ctx.fillStyle=muted;ctx.font="12px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
       ctx.fillText("No mileage data yet",w/2,h/2);return;
     }
-    const plotW=w-pad.l-pad.r,plotH=h-pad.t-pad.b,yMax=Math.max(max*1.18,1);
+    const yMax=Math.max(...values,1)*1.28,plotW=w-pad.l-pad.r,plotH=h-pad.t-pad.b;
     ctx.font="10px system-ui";ctx.strokeStyle=line;ctx.lineWidth=1;ctx.fillStyle=muted;
     for(let i=0;i<4;i++){
       const y=pad.t+plotH*i/3;
       ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
-      const v=yMax-(yMax/3)*i;
+      const v=yMax*(1-i/3);
       ctx.textAlign="right";ctx.textBaseline="middle";ctx.fillText(fmtNum(v,1),pad.l-6,y);
     }
-    const gap=Math.min(10,plotW/Math.max(1,rows.length*4));
-    const barW=Math.max(8,(plotW-gap*(rows.length-1))/rows.length);
-    const points=[];
-    rows.forEach((r,i)=>{
-      const x=pad.l+i*(barW+gap),baseY=pad.t+plotH;
-      const a=Number(r.audi)||0,v=Number(r.vistiq)||0;
-      const hA=a/yMax*plotH,hV=v/yMax*plotH;
-      const yA=baseY-hA,yV=yA-hV;
-      if(r.audi!==null&&a>0){
-        ctx.fillStyle=muted;ctx.fillRect(x,yA,barW,hA);
-        points.push({x:x+barW/2,y:yA,value:a,label:r.label,series:"Audi"});
-      }
-      if(r.vistiq!==null&&v>0){
-        ctx.fillStyle=accent;ctx.fillRect(x,yV,barW,hV);
-        points.push({x:x+barW/2,y:yV,value:v,label:r.label,series:"VISTIQ"});
-      }
-      ctx.font="10px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
-      if(a>0&&hA>=24){ctx.fillStyle="#ffffff";ctx.fillText(fmtNum(a,1),x+barW/2,yA+hA/2,Math.max(12,barW-2));}
-      if(v>0&&hV>=24){ctx.fillStyle="#ffffff";ctx.fillText(fmtNum(v,1),x+barW/2,yV+hV/2,Math.max(12,barW-2));}
+    const xAt=i=>pad.l+(rows.length===1?plotW/2:plotW*i/(rows.length-1));
+    const makePoints=(field,series)=>rows.map((r,i)=>r[field]===null||!Number.isFinite(Number(r[field]))?null:{
+      x:xAt(i),y:pad.t+(yMax-Number(r[field]))/yMax*plotH,value:Number(r[field]),label:r.label,series
+    });
+    const audiPts=makePoints("audi","Audi"),vistiqPts=makePoints("vistiq","VISTIQ");
+    [[audiPts,muted,-9],[vistiqPts,accent,14]].forEach(([pts,color,labelOffset])=>{
+      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();let begun=false;
+      pts.forEach(pt=>{if(!pt){begun=false;return;}if(!begun){ctx.moveTo(pt.x,pt.y);begun=true;}else ctx.lineTo(pt.x,pt.y);});
+      ctx.stroke();
+      pts.forEach(pt=>{
+        if(!pt)return;
+        ctx.fillStyle=color;ctx.beginPath();ctx.arc(pt.x,pt.y,3.5,0,Math.PI*2);ctx.fill();
+        // Always-visible value label beside each data point.
+        ctx.font="10px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+        ctx.lineWidth=3;ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue("--surface").trim()||"#111827";
+        const label=fmtNum(pt.value,1);
+        ctx.strokeText(label,pt.x,pt.y+labelOffset);
+        ctx.fillStyle=color;ctx.fillText(label,pt.x,pt.y+labelOffset);
+      });
     });
     ctx.fillStyle=muted;ctx.textAlign="center";ctx.textBaseline="top";
     rows.forEach((r,i)=>{
       if(i%Math.max(1,Math.ceil(rows.length/6))!==0&&i!==rows.length-1)return;
-      const x=pad.l+i*(barW+gap)+barW/2;
-      ctx.fillText(monthLabel(r.label),x,h-pad.b+9);
+      ctx.fillText(monthLabel(r.label),xAt(i),h-pad.b+9);
     });
     ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle=muted;ctx.fillText("● Audi",pad.l,8);
     ctx.fillStyle=accent;ctx.fillText("● VISTIQ",pad.l+52,8);
-    attachChartTooltip(canvas,()=>points,p=>`${monthLabel(p.label)} · ${p.series}: ${fmtNum(p.value,1)} km/day`);
+    attachChartTooltip(canvas,()=>audiPts.concat(vistiqPts).filter(Boolean),
+      pt=>`${monthLabel(pt.label)} · ${pt.series}: ${fmtNum(pt.value,1)} km/day`);
   }
 
   function drawLineChart(id,data,unit,money=false){
